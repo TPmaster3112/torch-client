@@ -1,1 +1,52 @@
 
+name: Torch Client Windows Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: torch-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install nightly-2026-08-21 --profile minimal
+
+      - name: Show Rust version
+        run: cargo +nightly-2026-08-21 --version
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            windows-cargo-
+
+      - name: Build Torch Client
+        run: cargo +nightly-2026-08-21 build --release --features click_gui,shader_support,audio,explore_modrinth,lua_mods,tutorial,seed_cracker
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: torch-client-windows-x64
+          path: target/release/torch-client.exe
+          if-no-files-found: error
+          retention-days: 7
+
