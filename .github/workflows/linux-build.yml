@@ -1,0 +1,72 @@
+
+name: Torch Client Linux Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/linux-build.yml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "src/**"
+      - "vendor/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: torch-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config libasound2-dev libudev-dev \
+            libx11-dev libxi-dev libxcursor-dev \
+            libxrandr-dev libxinerama-dev \
+            libxkbcommon-dev libwayland-dev \
+            libxkbcommon-x11-dev libegl1-mesa-dev \
+            libgl1-mesa-dev
+
+      - name: Install Rust
+        run: rustup toolchain install nightly-2026-08-21 --profile minimal
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-x86_64-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-x86_64-
+
+      - name: Build Torch Client
+        run: cargo +nightly-2026-08-21 build --release --features click_gui,shader_support,audio,explore_modrinth,lua_mods,tutorial,seed_cracker
+
+      - name: Verify binary
+        run: |
+          test -x target/release/torch-client
+          file target/release/torch-client
+          readelf --version-info target/release/torch-client | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 1
+          ldd target/release/torch-client
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: torch-client-linux-x86_64-mint22
+          path: target/release/torch-client
+          if-no-files-found: error
+          retention-days: 7
